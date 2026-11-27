@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>今天吃什么 · 随机抽取</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #ffe8d6 0%, #f8f0ff 50%, #e3f2fd 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 16px;
+            color: #2d2a32;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 640px;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(120, 90, 160, 0.15);
+            padding: 32px 28px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        header h1 {
+            font-size: 28px;
+            font-weight: 800;
+            background: linear-gradient(90deg, #ff7e5f, #feb47b);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        header p {
+            margin-top: 8px;
+            font-size: 14px;
+            color: #8a8398;
+        }
+
+        /* 选项网格 */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin: 20px 0;
+        }
+
+        @media (min-width: 560px) {
+            .grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        .option {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 14px 14px;
+            border-radius: 16px;
+            border: 1.5px solid transparent;
+            background: #f4f2f8;
+            font-size: 15px;
+            line-height: 1.35;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+
+        .option:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(120, 90, 160, 0.12);
+        }
+
+        .option .dot {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+            border-radius: 50%;
+            border: 2px solid #c9c3d6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        .option.on {
+            background: #eafaf0;
+            border-color: #7ddca4;
+            color: #1f7a4a;
+        }
+
+        .option.on .dot {
+            background: #27ae60;
+            border-color: #27ae60;
+        }
+
+        .option.on .dot::after {
+            content: "✓";
+            color: #fff;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .option.off {
+            background: #f2f1f4;
+            color: #b3adbd;
+            text-decoration: line-through;
+        }
+
+        /* 工具条 */
+        .toolbar {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .toolbar button {
+            padding: 8px 18px;
+            font-size: 13px;
+            border: 1px solid #ddd4ea;
+            background: #fff;
+            color: #7a7290;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .toolbar button:hover {
+            border-color: #b79ce0;
+            color: #6b4fb0;
+        }
+
+        /* 结果区 */
+        #resultBox {
+            min-height: 96px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 10px 0 24px;
+            padding: 20px;
+            border-radius: 20px;
+            background: linear-gradient(135deg, #fff6f0, #f3ecff);
+            text-align: center;
+        }
+
+        #result {
+            font-size: 26px;
+            font-weight: 800;
+            color: #3d3548;
+            word-break: break-all;
+        }
+
+        #result.placeholder {
+            font-size: 18px;
+            font-weight: 500;
+            color: #b3adbd;
+        }
+
+        #result.pop {
+            animation: pop 0.35s ease;
+        }
+
+        @keyframes pop {
+            0% { transform: scale(0.7); opacity: 0; }
+            60% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+
+        /* 主按钮 */
+        .actions {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        #pickBtn {
+            padding: 16px 48px;
+            font-size: 19px;
+            font-weight: 700;
+            border: none;
+            color: #fff;
+            border-radius: 999px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #ff7e5f, #feb47b);
+            box-shadow: 0 12px 28px rgba(255, 126, 95, 0.35);
+            transition: all 0.2s ease;
+        }
+
+        #pickBtn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 16px 34px rgba(255, 126, 95, 0.45);
+        }
+
+        #pickBtn:active {
+            transform: translateY(0);
+        }
+
+        #count {
+            font-size: 13px;
+            color: #8a8398;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <header>
+            <h1>🍜 今天吃什么</h1>
+            <p>点击卡片可排除选项，只从保留的选项里随机抽取</p>
+        </header>
+
+        <div class="toolbar">
+            <button onclick="setAll(true)">全选</button>
+            <button onclick="setAll(false)">全不选</button>
+        </div>
+
+        <div class="grid" id="optionBox"></div>
+
+        <div id="resultBox">
+            <div id="result" class="placeholder">选好后点下方按钮吧～</div>
+        </div>
+
+        <div class="actions">
+            <button id="pickBtn" onclick="pick()">🎲 开始抽取</button>
+            <div id="count"></div>
+        </div>
+    </div>
+
+    <script>
+        // 你的全部选项，在这里修改
+        const allList = [
+            "1、最近餐厅2楼自选", "2、抄手", "3、麻辣烫/拌/香锅", "4、热卤拌饭",
+            "5、烤盘饭", "6、黄焖鸡", "7、学生餐厅2楼饺子", "8、学生餐厅3楼盖饭",
+            "9、北门牛肉面", "10、南门螺蛳粉", "11、桂林米粉", "12、南门鸡公煲", "13、外卖"
+        ];
+
+        const box = document.getElementById("optionBox");
+        const resultEl = document.getElementById("result");
+        const countEl = document.getElementById("count");
+
+        // 渲染可点击选项卡片
+        allList.forEach((text, i) => {
+            const div = document.createElement("div");
+            div.className = "option on";
+            div.dataset.index = i;
+            div.innerHTML = `<span class="dot"></span><span>${text}</span>`;
+            div.onclick = () => toggle(div);
+            box.appendChild(div);
+        });
+
+        function toggle(el) {
+            el.classList.toggle("on");
+            el.classList.toggle("off");
+            updateCount();
+        }
+
+        function setAll(checked) {
+            document.querySelectorAll(".option").forEach(el => {
+                el.classList.toggle("on", checked);
+                el.classList.toggle("off", !checked);
+            });
+            updateCount();
+        }
+
+        function getSelected() {
+            const selected = [];
+            document.querySelectorAll(".option.on").forEach(el => {
+                selected.push(allList[Number(el.dataset.index)]);
+            });
+            return selected;
+        }
+
+        function updateCount() {
+            countEl.innerText = `当前可选：${getSelected().length} 项`;
+        }
+
+        function pick() {
+            const selected = getSelected();
+            if (selected.length === 0) {
+                alert("至少保留一个选项哦！");
+                return;
+            }
+            const idx = Math.floor(Math.random() * selected.length);
+            resultEl.classList.remove("placeholder", "pop");
+            // 强制重绘以重新触发动画
+            void resultEl.offsetWidth;
+            resultEl.innerText = selected[idx];
+            resultEl.classList.add("pop");
+        }
+
+        updateCount();
+    </script>
+</body>
+</html>
