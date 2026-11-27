@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>m 深度 n 叉树可视化</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+                 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #eef2f8;
+    color: #1f2937;
+    overflow: hidden;
+  }
+  #app { display: flex; height: 100vh; }
+
+  /* ---------- 左侧 ---------- */
+  #left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+  #left-header {
+    padding: 12px 22px 12px;
+    background: #fff;
+    border-bottom: 1px solid #e2e8f0;
+    box-shadow: 0 1px 4px rgba(15, 30, 60, .05);
+    z-index: 2;
+  }
+  #title { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: .5px; color: #16233a; }
+  #title .hl { color: #2563eb; }
+  #subtitle { margin-top: 5px; font-size: 12.5px; color: #6b7a90; }
+
+  #stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+  .stat {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: #f1f5fb; border: 1px solid #e0e8f4;
+    border-radius: 999px; padding: 4px 12px;
+    font-size: 12.5px; color: #33445c;
+  }
+  .stat b { color: #2563eb; font-size: 14px; }
+
+  /* ---- 遍历序列 ---- */
+  #seqPanel {
+    margin-top: 11px; padding-top: 9px;
+    border-top: 1px dashed #e6ecf5;
+  }
+  .seq-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .seq-title {
+    font-size: 11.5px; font-weight: 700; letter-spacing: .8px;
+    color: #7b8aa3; text-transform: uppercase;
+  }
+  .seq-title b { color: #2563eb; font-weight: 700; }
+  .seq-switch { display: flex; gap: 5px; }
+  .seq-chip {
+    padding: 3px 11px; font-size: 11.5px; font-weight: 600;
+    border-radius: 999px; background: #f1f5fb; color: #5b6b85;
+    border: 1px solid #e2eaf5; cursor: pointer; transition: .15s;
+    font-family: inherit;
+  }
+  .seq-chip:hover { background: #e8f0fe; color: #1d4ed8; }
+  .seq-chip.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+  .seq-row { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 3px; }
+  .seq-tag {
+    flex: none; width: 40px; padding-top: 2px;
+    font-size: 11.5px; font-weight: 700; color: #7b8aa3;
+    letter-spacing: .5px; text-align: right;
+  }
+  .seq-vals {
+    flex: 1; min-width: 0;
+    overflow-x: auto; overflow-y: hidden; white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px; line-height: 1.65; color: #1f3b66;
+    padding: 1px 2px 3px;
+  }
+  .seq-vals::-webkit-scrollbar { height: 5px; }
+  .seq-vals::-webkit-scrollbar-thumb { background: #cfdcec; border-radius: 3px; }
+  .seq-vals::-webkit-scrollbar-track { background: transparent; }
+
+  /* ---- WPL 面板（哈夫曼） ---- */
+  #wplPanel {
+    display: none;
+    margin-top: 10px; padding: 9px 13px 10px;
+    background: linear-gradient(180deg, #faf6ff, #f3ecff);
+    border: 1px solid #e6d8ff;
+    border-radius: 10px;
+  }
+  .wpl-title {
+    font-size: 11.5px; font-weight: 700; letter-spacing: .9px;
+    color: #7c3aed; text-transform: uppercase;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .wpl-title::before {
+    content: ''; width: 7px; height: 7px; border-radius: 50%;
+    background: #8b5cf6; box-shadow: 0 0 0 3px rgba(139,92,246,.18);
+  }
+  .wpl-formula {
+    margin-top: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px; line-height: 1.7; color: #4c1d95;
+    word-break: break-all;
+  }
+  .wpl-formula b {
+    color: #6d28d9; font-size: 15.5px;
+    background: rgba(139, 92, 246, .13);
+    padding: 1px 7px; border-radius: 6px;
+  }
+  .wpl-detail {
+    margin-top: 5px; font-size: 11.5px; line-height: 1.65;
+    color: #8a7aad; word-break: break-all;
+  }
+
+  #cv-wrap { flex: 1; position: relative; min-height: 0; }
+  canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; touch-action: none; user-select: none;
+  }
+
+  /* 画布上的行内编辑框 */
+  .edit-input {
+    position: absolute; display: none; z-index: 10;
+    padding: 0 6px; font-size: 13.5px; font-weight: 700;
+    border: 2px solid #2563eb; border-radius: 8px;
+    text-align: center; outline: none; background: #fff;
+    box-shadow: 0 6px 18px rgba(37, 99, 235, .30);
+    font-family: inherit; color: #16233a;
+  }
+
+  /* ---------- 右侧 ---------- */
+  #right {
+    width: 322px; flex: none; background: #fff;
+    border-left: 1px solid #e2e8f0;
+    padding: 18px 18px 40px; overflow-y: auto;
+    box-shadow: -3px 0 14px rgba(15, 30, 60, .04);
+  }
+  #right h2 {
+    font-size: 13px; font-weight: 700; letter-spacing: 1px;
+    color: #7b8aa3; text-transform: uppercase;
+    margin: 22px 0 10px; padding-bottom: 6px;
+    border-bottom: 1px dashed #e6ecf5;
+  }
+  #right h2:first-child { margin-top: 0; }
+
+  .field { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .field label { font-size: 13.5px; color: #34455e; }
+  .field input {
+    width: 96px; padding: 7px 10px; font-size: 14px;
+    border: 1px solid #d5deeb; border-radius: 8px; background: #fafcff;
+    color: #16233a; outline: none; transition: .15s;
+  }
+  .field input:focus { border-color: #3b82f6; background: #fff; box-shadow: 0 0 0 3px rgba(59,130,246,.13); }
+
+  .preview {
+    font-size: 12.5px; color: #2563eb; background: #eff5ff;
+    border: 1px solid #dbe8ff; border-radius: 8px;
+    padding: 7px 11px; margin: 4px 0 10px; line-height: 1.5;
+  }
+  .preview.warn { color: #b45309; background: #fff7e8; border-color: #fde9c4; }
+
+  button {
+    font-family: inherit; cursor: pointer; border: none;
+    border-radius: 9px; transition: .15s; font-size: 13.5px;
+  }
+  .primary {
+    width: 100%; padding: 11px; font-weight: 700; font-size: 14.5px;
+    color: #fff; background: linear-gradient(180deg, #4f8dfb, #2563eb);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, .28);
+  }
+  .primary:hover { filter: brightness(1.06); }
+  .primary:active { transform: translateY(1px); }
+
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .preset {
+    padding: 9px 6px; background: #f4f7fc; color: #33445c;
+    border: 1px solid #e2eaf5; font-size: 12.5px; font-weight: 600;
+  }
+  .preset:hover { background: #e8f0fe; border-color: #bdd4fb; color: #1d4ed8; }
+  .preset.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+  textarea {
+    width: 100%; resize: vertical; min-height: 54px;
+    padding: 8px 10px; font-size: 13px; font-family: inherit;
+    border: 1px solid #d5deeb; border-radius: 8px;
+    background: #fafcff; color: #16233a; outline: none;
+    transition: .15s; line-height: 1.55;
+  }
+  textarea:focus { border-color: #3b82f6; background: #fff; box-shadow: 0 0 0 3px rgba(59,130,246,.13); }
+
+  .seq-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 9px 0 10px; }
+  .seq-btns button {
+    padding: 9px 4px; font-size: 12.5px; font-weight: 600;
+    background: #f4f7fc; color: #33445c; border: 1px solid #e2eaf5;
+  }
+  .seq-btns button:hover { background: #e8f0fe; border-color: #bdd4fb; color: #1d4ed8; }
+  .seq-btns button:active { transform: translateY(1px); }
+
+  .help { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.85; color: #5b6b85; }
+  .help li { margin-bottom: 2px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 7px; }
+  .legend .dot {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: #4b5c75;
+    background: #f7fafd; border: 1px solid #eaf0f8;
+    padding: 3px 9px; border-radius: 999px;
+  }
+  .legend .dot i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ===== 左侧：图形区 ===== -->
+  <div id="left">
+    <div id="left-header">
+      <h1 id="title">这是 3 深度 2 叉树</h1>
+      <div id="subtitle"></div>
+      <div id="stats"></div>
+
+      <!-- 遍历序列 -->
+      <div id="seqPanel">
+        <div class="seq-head">
+          <span class="seq-title">遍历序列 · <b id="seqCount">0</b> 个节点</span>
+          <div class="seq-switch">
+            <button class="seq-chip active" data-key="weight">权值</button>
+            <button class="seq-chip" data-key="label">标识</button>
+          </div>
+        </div>
+        <div class="seq-row">
+          <span class="seq-tag">前序</span>
+          <div class="seq-vals" id="seqPre">—</div>
+        </div>
+        <div class="seq-row">
+          <span class="seq-tag">中序</span>
+          <div class="seq-vals" id="seqIn">—</div>
+        </div>
+        <div class="seq-row">
+          <span class="seq-tag">后序</span>
+          <div class="seq-vals" id="seqPost">—</div>
+        </div>
+      </div>
+
+      <!-- 哈夫曼 WPL 面板 -->
+      <div id="wplPanel">
+        <div class="wpl-title">哈夫曼带权路径长度 WPL</div>
+        <div class="wpl-formula" id="wplFormula">—</div>
+        <div class="wpl-detail" id="wplDetail"></div>
+      </div>
+    </div>
+
+    <div id="cv-wrap">
+      <canvas id="cv"></canvas>
+      <input id="editInput" class="edit-input" type="text" inputmode="numeric" autocomplete="off" />
+    </div>
+  </div>
+
+  <!-- ===== 右侧：控制区 ===== -->
+  <aside id="right">
+    <h2>参数设置</h2>
+    <div class="field">
+      <label for="mInput">深度 m</label>
+      <input id="mInput" type="number" min="1" max="7" step="1" value="3" />
+    </div>
+    <div class="field">
+      <label for="nInput">分支数 n</label>
+      <input id="nInput" type="number" min="1" max="5" step="1" value="2" />
+    </div>
+    <div id="preview" class="preview"></div>
+    <button id="genBtn" class="primary">生成 m 深度 n 叉树</button>
+
+    <h2>快捷选择</h2>
+    <div id="presets" class="presets"></div>
+
+    <h2>从数字序列构建</h2>
+    <textarea id="seqInput" placeholder="输入一组数字，用逗号或空格分隔，例如：3, 4, 7"></textarea>
+    <div class="seq-btns">
+      <button id="bstBtn">有序二叉树</button>
+      <button id="hufBtn">哈夫曼编码树</button>
+    </div>
+    <div id="seqInfo" class="preview"></div>
+
+    <h2>层级颜色</h2>
+    <div id="legend" class="legend"></div>
+
+    <h2>操作说明</h2>
+    <ul class="help">
+      <li><b>双击节点</b>可修改该节点的<b>权值</b>（Enter 确认，Esc 取消）。</li>
+      <li><b>双击边中点的数字</b>可修改<b>边权值</b>。</li>
+      <li><b>拖动节点</b>到另一个节点上，松开即可改变父子关系。</li>
+      <li>不能拖到自己的<b>后代</b>节点上（会形成环）。</li>
+      <li>父节点的孩子数不会超过 <b>n</b> 个（二叉/哈夫曼树为 2）。</li>
+      <li>圈内为节点<b>标识</b>，圈下方 <b>w=</b> 为节点权值，边中点为<b>边权值</b>。</li>
+      <li>左侧实时显示<b>前序 / 中序 / 后序</b>遍历序列；多叉树中序为「首子树 → 根 → 其余子树」。</li>
+      <li>哈夫曼模式下实时显示<b>带权路径长度 WPL</b>，修改权值或拖拽结构后立即重算。</li>
+    </ul>
+  </aside>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============================== 基础引用 ============================== */
+  const cv         = document.getElementById('cv');
+  const ctx        = cv.getContext('2d');
+  const titleEl    = document.getElementById('title');
+  const subtitleEl = document.getElementById('subtitle');
+  const statsEl    = document.getElementById('stats');
+  const mInput     = document.getElementById('mInput');
+  const nInput     = document.getElementById('nInput');
+  const previewEl  = document.getElementById('preview');
+  const genBtn     = document.getElementById('genBtn');
+  const presetsEl  = document.getElementById('presets');
+  const legendEl   = document.getElementById('legend');
+  const editInput  = document.getElementById('editInput');
+  const seqInput   = document.getElementById('seqInput');
+  const seqInfo    = document.getElementById('seqInfo');
+  const bstBtn     = document.getElementById('bstBtn');
+  const hufBtn     = document.getElementById('hufBtn');
+  const seqPreEl   = document.getElementById('seqPre');
+  const seqInEl    = document.getElementById('seqIn');
+  const seqPostEl  = document.getElementById('seqPost');
+  const seqCountEl = document.getElementById('seqCount');
+  const seqChips   = [...document.querySelectorAll('.seq-chip')];
+  const wplPanel   = document.getElementById('wplPanel');
+  const wplFormula = document.getElementById('wplFormula');
+  const wplDetail  = document.getElementById('wplDetail');
+
+  const DEPTH_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444',
+                        '#8b5cf6', '#06b6d4', '#ec4899'];
+  const MAX_NODES = 160;
+
+  let W = 0, H = 0;
+
+  const state = {
+    mode: 'mn',        // 'mn' | 'bst' | 'huffman'
+    m: 3,
+    n: 2,
+    nodes: [],
+    root: null,
+    R: 22,
+    gapY: 110,
+    dragging: null,
+    hoverTarget: null,
+    dragOffX: 0,
+    dragOffY: 0,
+    seqKey: 'weight'   // 'weight' | 'label'
+  };
+
+  /* ============================== 小工具 ============================== */
+  const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  function nodeCount(m, n) {
+    if (n === 1) return m;
+    return (Math.pow(n, m) - 1) / (n - 1);
+  }
+
+  function depthColor(d) { return DEPTH_COLORS[d % DEPTH_COLORS.length]; }
+
+  function roundRectPath(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function isDescendant(node, ancestor) {
+    let p = node.parent;
+    while (p) {
+      if (p === ancestor) return true;
+      p = p.parent;
+    }
+    return false;
+  }
+
+  const kidsOf = nd => nd.children.filter(Boolean);
+
+  /* ============================== 画布尺寸 ============================== */
+  function resize() {
+    const rect = cv.getBoundingClientRect();
+    W = rect.width  || cv.parentElement.clientWidth  || 800;
+    H = rect.height || cv.parentElement.clientHeight || 600;
+    const dpr = window.devicePixelRatio || 1;
+    cv.width  = Math.max(1, Math.round(W * dpr));
+    cv.height = Math.max(1, Math.round(H * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  /* ============================== 构建：m 深度 n 叉树 ============================== */
+  function buildTree(m, n) {
+    const root = {
+      id: 0, label: '1', weight: randInt(1, 99),
+      parent: null, children: [], depth: 0, edgeWeight: null
+    };
+    const nodes = [root];
+    let level = [root];
+
+    for (let d = 1; d < m; d++) {
+      const next = [];
+      for (const p of level) {
+        for (let i = 0; i < n; i++) {
+          const nd = {
+            id: nodes.length, label: String(nodes.length + 1),
+            weight: randInt(1, 99), parent: p, children: [],
+            depth: d, edgeWeight: randInt(1, 20)
+          };
+          p.children.push(nd);
+          nodes.push(nd);
+          next.push(nd);
+        }
+      }
+      level = next;
+    }
+    return { nodes, root };
+  }
+
+  /* ============================== 构建：有序二叉树（BST） ============================== */
+  function buildBST(nums) {
+    const nodes = [];
+    const mk = (w) => {
+      const nd = {
+        id: nodes.length, label: String(nodes.length + 1), weight: w,
+        parent: null, children: [], depth: 0, edgeWeight: null
+      };
+      nodes.push(nd);
+      return nd;
+    };
+
+    const root = mk(nums[0]);
+    for (let i = 1; i < nums.length; i++) {
+      const nd = mk(nums[i]);
+      let cur = root;
+      while (true) {
+        if (nums[i] < cur.weight) {
+          if (cur.children[0]) { cur = cur.children[0]; }
+          else { cur.children[0] = nd; nd.parent = cur; nd.edgeWeight = 1; break; }
+        } else {
+          if (cur.children[1]) { cur = cur.children[1]; }
+          else { cur.children[1] = nd; nd.parent = cur; nd.edgeWeight = 1; break; }
+        }
+      }
+    }
+    for (const nd of nodes) nd.children = nd.children.filter(Boolean);
+
+    setDepths(root, 0);
+    return { nodes, root };
+  }
+
+  /* ============================== 构建：哈夫曼树 ============================== */
+  function buildHuffman(nums) {
+    const nodes = [];
+    let counter = 0;
+    const mk = (w) => {
+      const nd = {
+        id: nodes.length, label: String(++counter), weight: w,
+        parent: null, children: [], depth: 0, edgeWeight: null
+      };
+      nodes.push(nd);
+      return nd;
+    };
+
+    let pool = nums.map(w => mk(w));
+
+    while (pool.length > 1) {
+      pool.sort((a, b) => a.weight - b.weight || a.id - b.id);
+      const a = pool.shift();
+      const b = pool.shift();
+      const p = mk(a.weight + b.weight);
+      p.children = [a, b];
+      a.parent = p; a.edgeWeight = 0;
+      b.parent = p; b.edgeWeight = 1;
+      pool.push(p);
+    }
+
+    const root = pool[0];
+    setDepths(root, 0);
+    return { nodes, root };
+  }
+
+  function setDepths(nd, d) {
+    nd.depth = d;
+    kidsOf(nd).forEach(c => setDepths(c, d + 1));
+  }
+
+  /* ============================== 自动布局 ============================== */
+  function layoutTree() {
+    const nodes = state.nodes;
+    if (!nodes.length || !state.root) return;
+
+    let maxDepth = 0;
+    for (const nd of nodes) maxDepth = Math.max(maxDepth, nd.depth);
+    const levels = maxDepth + 1;
+
+    let leafCount = 0;
+    for (const nd of nodes) if (kidsOf(nd).length === 0) leafCount++;
+    leafCount = Math.max(leafCount, 1);
+
+    const availW = Math.max(W - 90, 120);
+    const availH = Math.max(H - 120, 120);
+
+    const gapX = Math.min(150, availW / leafCount);
+    let R = Math.min(26, gapX / 2 - 7);
+    R = Math.min(R, (availH / levels) * 0.45);
+    R = clamp(R, 7, 26);
+
+    let gapY = levels > 1 ? Math.min(125, availH / (levels - 1)) : 0;
+    gapY = Math.max(gapY, R * 2 + 30);
+    if (levels === 1) gapY = 0;
+
+    const totalW = leafCount * gapX;
+    const totalH = (levels - 1) * gapY;
+    const offX = (W - totalW) / 2;
+    const offY = (H - totalH) / 2 - 8;
+
+    let cursor = 0;
+    (function walk(nd) {
+      const kids = kidsOf(nd);
+      if (kids.length === 0) {
+        nd._ix = cursor++;
+      } else {
+        kids.forEach(walk);
+        nd._ix = (kids[0]._ix + kids[kids.length - 1]._ix) / 2;
+      }
+    })(state.root);
+
+    for (const nd of nodes) {
+      nd.x = offX + (nd._ix + 0.5) * gapX;
+      nd.y = offY + nd.depth * gapY;
+    }
+
+    state.R = R;
+    state.gapY = gapY;
+  }
+
+  /* ============================== 绘制 ============================== */
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    if (!state.nodes.length) return;
+    if (state.mode === 'huffman') recalcHuffmanCodes();
+
+    const R = state.R;
+
+    /* 边 */
+    for (const nd of state.nodes) {
+      if (!nd.parent) continue;
+      drawEdge(nd.parent, nd, R);
+    }
+
+    /* 节点（拖拽中的最后画） */
+    for (const nd of state.nodes) {
+      if (nd === state.dragging) continue;
+      drawNode(nd, R, false);
+    }
+    if (state.dragging) drawNode(state.dragging, R, true);
+  }
+
+  function drawEdge(p, c, R) {
+    const dx = c.x - p.x, dy = c.y - p.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+
+    const x1 = p.x + ux * R, y1 = p.y + uy * R;
+    const x2 = c.x - ux * R, y2 = c.y - uy * R;
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.strokeStyle = 'rgba(120, 145, 180, 0.55)';
+    ctx.lineWidth = Math.max(1.2, R * 0.085);
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    /* 箭头 */
+    const ah = Math.max(5, R * 0.34);
+    const bx = x2 - ux * ah, by = y2 - uy * ah;
+    const px = -uy, py = ux;
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(bx + px * ah * 0.55, by + py * ah * 0.55);
+    ctx.lineTo(bx - px * ah * 0.55, by - py * ah * 0.55);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(120, 145, 180, 0.8)';
+    ctx.fill();
+
+    /* 边权值 */
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const txt = String(c.edgeWeight);
+    const fs = clamp(R * 0.5, 9, 12);
+    ctx.font = `600 ${fs}px ui-sans-serif, system-ui`;
+    const tw = ctx.measureText(txt).width;
+    const bw = tw + 10, bh = fs + 7;
+
+    roundRectPath(ctx, mx - bw / 2, my - bh / 2, bw, bh, bh / 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(160, 178, 202, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = '#5b6b85';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, mx, my + 0.5);
+  }
+
+  function drawNode(nd, R, dragging) {
+    const isTarget = nd === state.hoverTarget;
+
+    /* 阴影 + 圆 */
+    ctx.save();
+    ctx.shadowColor = 'rgba(30, 50, 90, 0.22)';
+    ctx.shadowBlur = dragging ? 20 : 8;
+    ctx.shadowOffsetY = dragging ? 9 : 3;
+    ctx.beginPath();
+    ctx.arc(nd.x, nd.y, R, 0, Math.PI * 2);
+    ctx.fillStyle = depthColor(nd.depth);
+    ctx.fill();
+    ctx.restore();
+
+    /* 描边 / 拖放高亮 */
+    ctx.beginPath();
+    ctx.arc(nd.x, nd.y, R, 0, Math.PI * 2);
+    if (isTarget) {
+      ctx.strokeStyle = '#ff7a45';
+      ctx.lineWidth = Math.max(3, R * 0.16);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(nd.x, nd.y, R + Math.max(5, R * 0.3), 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 122, 69, 0.42)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = Math.max(1.5, R * 0.09);
+      ctx.stroke();
+    }
+
+    /* 标识 */
+    const fs = clamp(R * 0.92, 9, 20);
+    ctx.font = `700 ${fs}px ui-sans-serif, system-ui`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(nd.label, nd.x, nd.y + 0.5);
+
+    /* 权值 */
+    const ws = clamp(R * 0.5, 8.5, 12);
+    ctx.font = `600 ${ws}px ui-sans-serif, system-ui`;
+    ctx.fillStyle = 'rgba(60, 80, 112, 0.95)';
+    ctx.fillText('w=' + nd.weight, nd.x, nd.y + R + ws + 3);
+
+    /* 哈夫曼叶子编码 */
+    if (state.mode === 'huffman' && kidsOf(nd).length === 0 && nd.code) {
+      const cs = clamp(R * 0.45, 8, 11);
+      ctx.font = `700 ${cs}px ui-monospace, Menlo, Consolas, monospace`;
+      ctx.fillStyle = 'rgba(124, 58, 237, 0.92)';
+      ctx.fillText(nd.code, nd.x, nd.y + R + ws + cs + 8);
+    }
+  }
+
+  function recalcHuffmanCodes() {
+    if (!state.root) return;
+    (function walk(nd, code) {
+      nd.code = code;
+      const kids = kidsOf(nd);
+      kids.forEach((c, i) => walk(c, code + (i === 0 ? '0' : '1')));
+    })(state.root, '');
+  }
+
+  /* ============================== 标题 / 统计 ============================== */
+  function updateTitle() {
+    const cnt = state.nodes.length;
+    let maxDepth = 0;
+    for (const nd of state.nodes) maxDepth = Math.max(maxDepth, nd.depth);
+
+    if (state.mode === 'mn') {
+      titleEl.innerHTML =
+        '这是 <span class="hl">' + state.m + '</span> 深度 <span class="hl">'
+        + state.n + '</span> 叉树';
+      subtitleEl.textContent =
+        `共 ${cnt} 个节点，${Math.max(0, cnt - 1)} 条边，` +
+        `当前实际层数 ${maxDepth + 1} 层（每个节点最多 ${state.n} 个孩子）`;
+    } else if (state.mode === 'bst') {
+      titleEl.innerHTML = '这是 <span class="hl">有序二叉树</span>（二叉搜索树）';
+      subtitleEl.textContent =
+        `共 ${cnt} 个节点，${Math.max(0, cnt - 1)} 条边；` +
+        `按数字序列依次插入：小于父节点去左，大于等于去右`;
+    } else {
+      titleEl.innerHTML = '这是 <span class="hl">哈夫曼编码树</span>';
+      const leaves = state.nodes.filter(n => kidsOf(n).length === 0).length;
+      subtitleEl.textContent =
+        `共 ${cnt} 个节点（${leaves} 个叶子），${Math.max(0, cnt - 1)} 条边；` +
+        `左分支编码为 0，右分支编码为 1，叶子下方紫色数字即编码`;
+    }
+  }
+
+  function updateStats() {
+    const counts = new Map();
+    for (const nd of state.nodes) {
+      const d = kidsOf(nd).length;
+      counts.set(d, (counts.get(d) || 0) + 1);
+    }
+    const keys = [...counts.keys()].sort((a, b) => a - b);
+    statsEl.innerHTML = keys.map(k =>
+      `<div class="stat"><span>度 ${k}</span><b>${counts.get(k)}</b><span>个节点</span></div>`
+    ).join('');
+  }
+
+  /* ============================== 遍历序列（实时） ============================== */
+  const seqVal = nd => state.seqKey === 'weight' ? String(nd.weight) : String(nd.label);
+
+  function collectTraversals(root) {
+    const pre = [], ino = [], post = [];
+    if (!root) return { pre, ino, post };
+
+    (function preOrder(nd) {
+      pre.push(seqVal(nd));
+      for (const c of kidsOf(nd)) preOrder(c);
+    })(root);
+
+    /* 中序：二叉树为 左→根→右；多叉树推广为 首子树→根→其余子树 */
+    (function inOrder(nd) {
+      const kids = kidsOf(nd);
+      if (kids.length === 0) { ino.push(seqVal(nd)); return; }
+      inOrder(kids[0]);
+      ino.push(seqVal(nd));
+      for (let i = 1; i < kids.length; i++) inOrder(kids[i]);
+    })(root);
+
+    (function postOrder(nd) {
+      for (const c of kidsOf(nd)) postOrder(c);
+      post.push(seqVal(nd));
+    })(root);
+
+    return { pre, ino, post };
+  }
+
+  function updateSequences() {
+    const { pre, ino, post } = collectTraversals(state.root);
+    seqCountEl.textContent = state.nodes.length;
+    seqPreEl.textContent  = pre.length  ? pre.join(' ')  : '—';
+    seqInEl.textContent   = ino.length  ? ino.join(' ')  : '—';
+    seqPostEl.textContent = post.length ? post.join(' ') : '—';
+
+    /* 序列与 WPL 同步刷新 */
+    updateWPL();
+  }
+
+  /* ============================== 哈夫曼 WPL（实时） ============================== */
+  /* 收集所有叶子（无孩子的节点），按前序（左→右）顺序 */
+  function collectLeaves(root) {
+    const leaves = [];
+    if (!root) return leaves;
+    (function walk(nd) {
+      const kids = kidsOf(nd);
+      if (kids.length === 0) leaves.push(nd);
+      else kids.forEach(walk);
+    })(root);
+    return leaves;
+  }
+
+  function updateWPL() {
+    /* 仅哈夫曼模式显示 */
+    if (state.mode !== 'huffman') {
+      wplPanel.style.display = 'none';
+      return;
+    }
+    wplPanel.style.display = 'block';
+
+    if (!state.nodes.length || !state.root) {
+      wplFormula.textContent = '—';
+      wplDetail.textContent = '';
+      return;
+    }
+
+    const leaves = collectLeaves(state.root);
+    if (!leaves.length) {
+      wplFormula.textContent = '—';
+      wplDetail.textContent = '';
+      return;
+    }
+
+    /* 路径长度 = 从根到叶子的边数 = 叶子的 depth（根 depth = 0） */
+    let wpl = 0;
+    const parts = [];
+    for (const leaf of leaves) {
+      const len = leaf.depth;
+      wpl += leaf.weight * len;
+      parts.push(`${leaf.weight}*${len}`);
+    }
+
+    /* 表达式：3*2 + 4*2 + 7*1 = 21 */
+    wplFormula.innerHTML = parts.join(' + ') + ' = <b>' + wpl + '</b>';
+
+    /* 明细：每个叶子的权值与路径长度 */
+    const detail = leaves.map(l =>
+      `叶子${l.label}(w=${l.weight}, 路径长${l.depth})`
+    ).join('、');
+
+    wplDetail.textContent =
+      `WPL = Σ(叶子权值 × 路径长度)；共 ${leaves.length} 个叶子：` + detail;
+  }
+
+  /* 切换「权值 / 标识」 */
+  seqChips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      state.seqKey = chip.dataset.key;
+      seqChips.forEach(c => c.classList.toggle('active', c === chip));
+      updateSequences();
+    });
+  });
+
+  /* ============================== 应用一棵新树 ============================== */
+  function applyTree(nodes, root, mode) {
+    closeEditor();
+    state.nodes = nodes;
+    state.root = root;
+    state.mode = mode;
+    state.dragging = null;
+    state.hoverTarget = null;
+    if (mode !== 'mn') state.n = 2;
+
+    layoutTree();
+    updateTitle();
+    updateStats();
+    updateSequences();   // 内部会调用 updateWPL
+    draw();
+
+    [...presetsEl.children].forEach(b => b.classList.remove('active'));
+  }
+
+  function generate(m, n) {
+    state.m = m;
+    state.n = n;
+    const { nodes, root } = buildTree(m, n);
+    applyTree(nodes, root, 'mn');
+
+    [...presetsEl.children].forEach(btn => {
+      btn.classList.toggle('active',
+        Number(btn.dataset.m) === m && Number(btn.dataset.n) === n);
+    });
+  }
+
+  /* ============================== 画布内编辑权值 ============================== */
+  let editing = null;   // { type: 'node' | 'edge', node }
+
+  function openEditor(type, node, cx, cy) {
+    editing = { type, node };
+    editInput.value = String(type === 'node' ? node.weight : node.edgeWeight);
+    const w = 78, h = 30;
+    editInput.style.width  = w + 'px';
+    editInput.style.height = h + 'px';
+    editInput.style.left = Math.round(cx - w / 2) + 'px';
+    editInput.style.top  = Math.round(cy - h / 2) + 'px';
+    editInput.style.display = 'block';
+    editInput.focus();
+    editInput.select();
+  }
+
+  function closeEditor() {
+    editing = null;
+    editInput.style.display = 'none';
+    editInput.value = '';
+  }
+
+  function commitEdit() {
+    if (!editing) return;
+    const t = editing;
+    editing = null;
+    const v = parseFloat(editInput.value);
+    editInput.style.display = 'none';
+    editInput.value = '';
+    if (Number.isFinite(v)) {
+      if (t.type === 'node') t.node.weight = Math.round(v);
+      else t.node.edgeWeight = Math.round(v);
+      updateSequences();   // 权值变了：序列 + WPL 实时刷新
+      updateTitle();       // 哈夫曼叶子数等描述同步
+      draw();
+    }
+  }
+
+  function cancelEdit() {
+    closeEditor();
+  }
+
+  editInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+    else if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
+  });
+  editInput.addEventListener('blur', commitEdit);
+
+  /* ============================== 拾取 ============================== */
+  function getPos(e) {
+    const r = cv.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function hitTest(x, y) {
+    for (let i = state.nodes.length - 1; i >= 0; i--) {
+      const nd = state.nodes[i];
+      if (Math.hypot(nd.x - x, nd.y - y) <= state.R + 2) return nd;
+    }
+    return null;
+  }
+
+  /* 命中边中点标签，返回子节点 */
+  function hitEdgeLabel(x, y) {
+    const R = state.R;
+    for (const nd of state.nodes) {
+      const p = nd.parent;
+      if (!p) continue;
+      const dx = nd.x - p.x, dy = nd.y - p.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const x1 = p.x + dx / len * R, y1 = p.y + dy / len * R;
+      const x2 = nd.x - dx / len * R, y2 = nd.y - dy / len * R;
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      if (Math.hypot(mx - x, my - y) <= 15) return nd;
+    }
+    return null;
+  }
+
+  function edgeMidPoint(child) {
+    const p = child.parent;
+    const R = state.R;
+    const dx = child.x - p.x, dy = child.y - p.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const x1 = p.x + dx / len * R, y1 = p.y + dy / len * R;
+    const x2 = child.x - dx / len * R, y2 = child.y - dy / len * R;
+    return { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+  }
+
+  /* ============================== 拖拽改父子关系 ============================== */
+  function findDropTarget(dragged, px, py) {
+    const R = state.R;
+    for (let i = state.nodes.length - 1; i >= 0; i--) {
+      const nd = state.nodes[i];
+      if (nd === dragged) continue;
+      if (nd === dragged.parent) continue;
+      if (isDescendant(nd, dragged)) continue;
+      if (kidsOf(nd).length >= state.n) continue;
+      if (Math.hypot(nd.x - px, nd.y - py) <= R + 6) return nd;
+    }
+    return null;
+  }
+
+  function reparent(child, newParent) {
+    if (child.parent) {
+      const arr = child.parent.children;
+      const i = arr.indexOf(child);
+      if (i >= 0) arr.splice(i, 1);
+    }
+    child.parent = newParent;
+    newParent.children = newParent.children.filter(Boolean);
+    newParent.children.push(child);
+
+    if (state.mode === 'mn') child.edgeWeight = randInt(1, 20);
+    else if (state.mode === 'bst') child.edgeWeight = 1;
+    else child.edgeWeight = randInt(0, 1);
+
+    setDepths(child, newParent.depth + 1);
+  }
+
+  cv.addEventListener('pointerdown', (e) => {
+    const { x, y } = getPos(e);
+    const nd = hitTest(x, y);
+    if (!nd) return;
+    if (nd === state.root) return;   // 根节点不可移动
+
+    state.dragging = nd;
+    state.dragOffX = x - nd.x;
+    state.dragOffY = y - nd.y;
+    state.hoverTarget = null;
+
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    cv.style.cursor = 'grabbing';
+    draw();
+    e.preventDefault();
+  });
+
+  cv.addEventListener('pointermove', (e) => {
+    const { x, y } = getPos(e);
+
+    if (state.dragging) {
+      state.dragging.x = x - state.dragOffX;
+      state.dragging.y = y - state.dragOffY;
+      state.hoverTarget = findDropTarget(state.dragging, x, y);
+      draw();
+    } else {
+      const nd = hitTest(x, y);
+      cv.style.cursor = (nd && nd !== state.root) ? 'grab' : 'default';
+    }
+  });
+
+  function endDrag() {
+    if (!state.dragging) return;
+    const dragged = state.dragging;
+    const target = state.hoverTarget;
+
+    state.dragging = null;
+    state.hoverTarget = null;
+    cv.style.cursor = 'default';
+
+    if (target) reparent(dragged, target);
+
+    layoutTree();
+    updateTitle();
+    updateStats();
+    updateSequences();   // 结构变化 → 序列 + WPL 实时刷新
+    draw();
+  }
+
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+
+  /* ============================== 双击编辑 ============================== */
+  cv.addEventListener('dblclick', (e) => {
+    const { x, y } = getPos(e);
+
+    /* 先判断节点 */
+    const nd = hitTest(x, y);
+    if (nd) {
+      openEditor('node', nd, nd.x, nd.y + state.R + 14);
+      return;
+    }
+
+    /* 再判断边标签 */
+    const child = hitEdgeLabel(x, y);
+    if (child) {
+      const m = edgeMidPoint(child);
+      openEditor('edge', child, m.x, m.y);
+    }
+  });
+
+  /* ============================== 右侧面板 ============================== */
+  function updatePreview() {
+    let m = parseInt(mInput.value, 10);
+    let n = parseInt(nInput.value, 10);
+    if (!Number.isFinite(m) || m < 1) m = 1;
+    if (!Number.isFinite(n) || n < 1) n = 1;
+    m = Math.min(m, 7);
+    n = Math.min(n, 5);
+    const cnt = nodeCount(m, n);
+    previewEl.textContent = `将生成 ${cnt} 个节点`;
+    previewEl.classList.toggle('warn', cnt > MAX_NODES);
+  }
+
+  mInput.addEventListener('input', updatePreview);
+  nInput.addEventListener('input', updatePreview);
+
+  genBtn.addEventListener('click', () => {
+    let m = parseInt(mInput.value, 10);
+    let n = parseInt(nInput.value, 10);
+    if (!Number.isFinite(m) || m < 1) m = 1;
+    if (!Number.isFinite(n) || n < 1) n = 1;
+    m = Math.min(m, 7);
+    n = Math.min(n, 5);
+
+    const cnt = nodeCount(m, n);
+    if (cnt > MAX_NODES) {
+      alert(`节点数量为 ${cnt}，太多了，请减小 m 或 n（上限 ${MAX_NODES}）。`);
+      return;
+    }
+    mInput.value = m;
+    nInput.value = n;
+    updatePreview();
+    generate(m, n);
+  });
+
+  /* 快捷选择 */
+  const PRESETS = [[2, 2], [3, 2], [4, 2], [3, 3], [4, 3], [3, 4]];
+  PRESETS.forEach(([m, n]) => {
+    const b = document.createElement('button');
+    b.className = 'preset';
+    b.dataset.m = m;
+    b.dataset.n = n;
+    b.textContent = `${m} 深度 ${n} 叉`;
+    b.addEventListener('click', () => {
+      const cnt = nodeCount(m, n);
+      if (cnt > MAX_NODES) { alert(`节点数量为 ${cnt}，太多了。`); return; }
+      mInput.value = m;
+      nInput.value = n;
+      updatePreview();
+      generate(m, n);
+    });
+    presetsEl.appendChild(b);
+  });
+
+  /* ============================== 数字序列 ============================== */
+  function parseSeq(str) {
+    const parts = String(str).split(/[^0-9.\-]+/);
+    const out = [];
+    for (const p of parts) {
+      if (!p || p === '-' || p === '.' || p === '-.') continue;
+      const v = parseFloat(p);
+      if (Number.isFinite(v)) out.push(Math.round(v));
+    }
+    return out;
+  }
+
+  function updateSeqInfo() {
+    const nums = parseSeq(seqInput.value);
+    if (!nums.length) {
+      seqInfo.textContent = '请输入至少 1 个数字（逗号或空格分隔）';
+      seqInfo.classList.remove('warn');
+      return;
+    }
+    const hufCnt = 2 * nums.length - 1;
+    seqInfo.textContent =
+      `共 ${nums.length} 个数字 → 有序二叉树 ${nums.length} 个节点；` +
+      `哈夫曼树 ${hufCnt} 个节点`;
+    seqInfo.classList.toggle('warn', nums.length > 60 || hufCnt > MAX_NODES);
+  }
+
+  seqInput.addEventListener('input', updateSeqInfo);
+
+  bstBtn.addEventListener('click', () => {
+    const nums = parseSeq(seqInput.value);
+    if (!nums.length) { alert('请先输入一组数字。'); return; }
+    if (nums.length > 60) { alert('数字太多了（有序二叉树上限 60 个）。'); return; }
+    const { nodes, root } = buildBST(nums);
+    applyTree(nodes, root, 'bst');
+  });
+
+  hufBtn.addEventListener('click', () => {
+    const nums = parseSeq(seqInput.value);
+    if (!nums.length) { alert('请先输入一组数字。'); return; }
+    const cnt = 2 * nums.length - 1;
+    if (cnt > MAX_NODES) {
+      alert(`哈夫曼树将有 ${cnt} 个节点，太多了（上限 ${MAX_NODES}）。`);
+      return;
+    }
+    const { nodes, root } = buildHuffman(nums);
+    applyTree(nodes, root, 'huffman');
+  });
+
+  /* ============================== 层级颜色图例 ============================== */
+  DEPTH_COLORS.forEach((c, i) => {
+    const d = document.createElement('span');
+    d.className = 'dot';
+    d.innerHTML = `<i style="background:${c}"></i>第 ${i + 1} 层`;
+    legendEl.appendChild(d);
+  });
+
+  /* ============================== 启动 ============================== */
+  function boot() {
+    resize();
+    updatePreview();
+    updateSeqInfo();
+    generate(3, 2);
+  }
+
+  window.addEventListener('resize', () => {
+    resize();
+    layoutTree();
+    draw();
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
